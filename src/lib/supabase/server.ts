@@ -7,6 +7,8 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./env";
 export async function createClient() {
   const cookieStore = await cookies();
   return createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    // tabelas do ERP ficam no schema "erp" (precisa estar em Exposed schemas na Data API)
+    db: { schema: "erp" },
     cookies: {
       getAll() {
         return cookieStore.getAll();

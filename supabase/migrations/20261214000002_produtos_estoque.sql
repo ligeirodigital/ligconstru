@@ -1,19 +1,19 @@
 -- Unidades, produtos com conversão de unidades e estoque por movimentos.
 
-create type public.unit_kind as enum ('contagem', 'linear', 'area', 'volume', 'massa');
+create type erp.unit_kind as enum ('contagem', 'linear', 'area', 'volume', 'massa');
 
 -- tenant_id nulo = unidade padrão do sistema, visível para todos.
-create table public.units (
+create table erp.units (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid references public.tenants (id) on delete cascade,
+  tenant_id uuid references erp.tenants (id) on delete cascade,
   code text not null check (code = upper(code) and length(code) between 1 and 6),
   name text not null,
-  kind public.unit_kind not null,
+  kind erp.unit_kind not null,
   created_at timestamptz not null default now()
 );
-create unique index units_code_uniq on public.units (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), code);
+create unique index units_code_uniq on erp.units (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), code);
 
-insert into public.units (code, name, kind) values
+insert into erp.units (code, name, kind) values
   ('UN', 'Unidade', 'contagem'),
   ('PC', 'Peça', 'contagem'),
   ('CX', 'Caixa', 'contagem'),
@@ -34,16 +34,16 @@ insert into public.units (code, name, kind) values
   ('TON', 'Tonelada', 'massa'),
   ('L', 'Litro', 'volume');
 
-create table public.products (
+create table erp.products (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null references public.tenants (id) on delete cascade,
+  tenant_id uuid not null references erp.tenants (id) on delete cascade,
   sku text not null,
   ean text,
   name text not null check (length(trim(name)) > 0),
   brand text,
   ncm text check (ncm is null or ncm ~ '^[0-9]{8}$'),
   cest text check (cest is null or cest ~ '^[0-9]{7}$'),
-  base_unit_id uuid not null references public.units (id),
+  base_unit_id uuid not null references erp.units (id),
   -- preço e custo sempre por unidade base
   sale_price numeric(14, 4) not null default 0 check (sale_price >= 0),
   cost_price numeric(14, 4) not null default 0 check (cost_price >= 0),
@@ -55,42 +55,42 @@ create table public.products (
   updated_at timestamptz not null default now(),
   unique (tenant_id, sku)
 );
-create index products_tenant_name_idx on public.products (tenant_id, name);
-create unique index products_ean_uniq on public.products (tenant_id, ean) where ean is not null;
+create index products_tenant_name_idx on erp.products (tenant_id, name);
+create unique index products_ean_uniq on erp.products (tenant_id, ean) where ean is not null;
 
 -- Cada unidade em que o produto é vendido ou comprado, com o fator para a unidade base.
 -- Ex.: piso com base M2 e embalagem CX de 2,08 m² => (CX, factor 2.08, allow_fraction false).
-create table public.product_units (
+create table erp.product_units (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null references public.tenants (id) on delete cascade,
-  product_id uuid not null references public.products (id) on delete cascade,
-  unit_id uuid not null references public.units (id),
+  tenant_id uuid not null references erp.tenants (id) on delete cascade,
+  product_id uuid not null references erp.products (id) on delete cascade,
+  unit_id uuid not null references erp.units (id),
   factor numeric(18, 6) not null check (factor > 0),
   allow_fraction boolean not null default false,
   sellable boolean not null default true,
   ean text,
   unique (product_id, unit_id)
 );
-create index product_units_tenant_idx on public.product_units (tenant_id);
+create index product_units_tenant_idx on erp.product_units (tenant_id);
 
 -- A unidade base entra sozinha, com fator 1.
-create or replace function public.products_add_base_unit()
+create or replace function erp.products_add_base_unit()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  insert into public.product_units (tenant_id, product_id, unit_id, factor, allow_fraction)
+  insert into erp.product_units (tenant_id, product_id, unit_id, factor, allow_fraction)
   values (new.tenant_id, new.id, new.base_unit_id, 1,
-          (select u.kind <> 'contagem' from public.units u where u.id = new.base_unit_id))
+          (select u.kind <> 'contagem' from erp.units u where u.id = new.base_unit_id))
   on conflict (product_id, unit_id) do update set factor = 1;
   return new;
 end;
 $$;
-create trigger products_add_base_unit after insert on public.products
-  for each row execute function public.products_add_base_unit();
+create trigger products_add_base_unit after insert on erp.products
+  for each row execute function erp.products_add_base_unit();
 
-create or replace function public.touch_updated_at()
+create or replace function erp.touch_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
@@ -100,19 +100,19 @@ begin
   return new;
 end;
 $$;
-create trigger products_touch before update on public.products
-  for each row execute function public.touch_updated_at();
+create trigger products_touch before update on erp.products
+  for each row execute function erp.touch_updated_at();
 
-create type public.movement_kind as enum ('entrada', 'saida', 'ajuste', 'transferencia', 'venda', 'devolucao');
+create type erp.movement_kind as enum ('entrada', 'saida', 'ajuste', 'transferencia', 'venda', 'devolucao');
 
 -- Livro de estoque: o saldo é sempre a soma dos movimentos, nunca um campo editado.
-create table public.stock_movements (
+create table erp.stock_movements (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null references public.tenants (id) on delete cascade,
-  product_id uuid not null references public.products (id),
-  location_id uuid not null references public.stock_locations (id),
+  tenant_id uuid not null references erp.tenants (id) on delete cascade,
+  product_id uuid not null references erp.products (id),
+  location_id uuid not null references erp.stock_locations (id),
   qty_base numeric(18, 6) not null check (qty_base <> 0),
-  kind public.movement_kind not null,
+  kind erp.movement_kind not null,
   unit_cost numeric(14, 4),
   ref_type text,
   ref_id uuid,
@@ -121,16 +121,16 @@ create table public.stock_movements (
   created_by uuid default auth.uid() references auth.users (id),
   created_at timestamptz not null default now()
 );
-create index stock_movements_product_idx on public.stock_movements (tenant_id, product_id, location_id);
+create index stock_movements_product_idx on erp.stock_movements (tenant_id, product_id, location_id);
 
-create view public.stock_balances
+create view erp.stock_balances
 with (security_invoker = true) as
 select m.tenant_id, m.product_id, m.location_id, sum(m.qty_base) as qty_base
-from public.stock_movements m
+from erp.stock_movements m
 group by m.tenant_id, m.product_id, m.location_id;
 
 -- Transferência entre locais em uma transação só.
-create or replace function public.transfer_stock(p_product uuid, p_from uuid, p_to uuid, p_qty_base numeric, p_note text default null)
+create or replace function erp.transfer_stock(p_product uuid, p_from uuid, p_to uuid, p_qty_base numeric, p_note text default null)
 returns uuid
 language plpgsql
 security invoker
@@ -142,51 +142,51 @@ declare
 begin
   if p_qty_base <= 0 then raise exception 'quantidade deve ser positiva'; end if;
   if p_from = p_to then raise exception 'origem e destino iguais'; end if;
-  select tenant_id into v_tenant from public.products where id = p_product;
+  select tenant_id into v_tenant from erp.products where id = p_product;
   if v_tenant is null then raise exception 'produto não encontrado'; end if;
-  insert into public.stock_movements (tenant_id, product_id, location_id, qty_base, kind, transfer_group, note)
+  insert into erp.stock_movements (tenant_id, product_id, location_id, qty_base, kind, transfer_group, note)
   values (v_tenant, p_product, p_from, -p_qty_base, 'transferencia', v_group, p_note),
          (v_tenant, p_product, p_to, p_qty_base, 'transferencia', v_group, p_note);
   return v_group;
 end;
 $$;
 
-alter table public.units enable row level security;
-alter table public.products enable row level security;
-alter table public.product_units enable row level security;
-alter table public.stock_movements enable row level security;
+alter table erp.units enable row level security;
+alter table erp.products enable row level security;
+alter table erp.product_units enable row level security;
+alter table erp.stock_movements enable row level security;
 
-create policy units_select on public.units for select to authenticated
-  using (tenant_id is null or public.is_member(tenant_id));
-create policy units_manage on public.units for all to authenticated
-  using (tenant_id is not null and public.has_role(tenant_id, array['dono', 'gerente']::public.member_role[]))
-  with check (tenant_id is not null and public.has_role(tenant_id, array['dono', 'gerente']::public.member_role[]));
+create policy units_select on erp.units for select to authenticated
+  using (tenant_id is null or erp.is_member(tenant_id));
+create policy units_manage on erp.units for all to authenticated
+  using (tenant_id is not null and erp.has_role(tenant_id, array['dono', 'gerente']::erp.member_role[]))
+  with check (tenant_id is not null and erp.has_role(tenant_id, array['dono', 'gerente']::erp.member_role[]));
 
-create policy products_select on public.products for select to authenticated
-  using (public.is_member(tenant_id));
-create policy products_manage on public.products for all to authenticated
-  using (public.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::public.member_role[]))
+create policy products_select on erp.products for select to authenticated
+  using (erp.is_member(tenant_id));
+create policy products_manage on erp.products for all to authenticated
+  using (erp.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::erp.member_role[]))
   with check (
-    public.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::public.member_role[])
-    and exists (select 1 from public.units u where u.id = base_unit_id and (u.tenant_id is null or u.tenant_id = products.tenant_id))
+    erp.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::erp.member_role[])
+    and exists (select 1 from erp.units u where u.id = base_unit_id and (u.tenant_id is null or u.tenant_id = products.tenant_id))
   );
 
-create policy product_units_select on public.product_units for select to authenticated
-  using (public.is_member(tenant_id));
-create policy product_units_manage on public.product_units for all to authenticated
-  using (public.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::public.member_role[]))
+create policy product_units_select on erp.product_units for select to authenticated
+  using (erp.is_member(tenant_id));
+create policy product_units_manage on erp.product_units for all to authenticated
+  using (erp.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::erp.member_role[]))
   with check (
-    public.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::public.member_role[])
-    and exists (select 1 from public.products p where p.id = product_id and p.tenant_id = product_units.tenant_id)
-    and exists (select 1 from public.units u where u.id = unit_id and (u.tenant_id is null or u.tenant_id = product_units.tenant_id))
+    erp.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::erp.member_role[])
+    and exists (select 1 from erp.products p where p.id = product_id and p.tenant_id = product_units.tenant_id)
+    and exists (select 1 from erp.units u where u.id = unit_id and (u.tenant_id is null or u.tenant_id = product_units.tenant_id))
   );
 
 -- Movimentos são imutáveis: só select e insert. Correção = novo movimento de ajuste.
-create policy stock_movements_select on public.stock_movements for select to authenticated
-  using (public.is_member(tenant_id));
-create policy stock_movements_insert on public.stock_movements for insert to authenticated
+create policy stock_movements_select on erp.stock_movements for select to authenticated
+  using (erp.is_member(tenant_id));
+create policy stock_movements_insert on erp.stock_movements for insert to authenticated
   with check (
-    public.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::public.member_role[])
-    and exists (select 1 from public.stock_locations l where l.id = location_id and l.tenant_id = stock_movements.tenant_id)
-    and exists (select 1 from public.products p where p.id = product_id and p.tenant_id = stock_movements.tenant_id)
+    erp.has_role(tenant_id, array['dono', 'gerente', 'estoquista']::erp.member_role[])
+    and exists (select 1 from erp.stock_locations l where l.id = location_id and l.tenant_id = stock_movements.tenant_id)
+    and exists (select 1 from erp.products p where p.id = product_id and p.tenant_id = stock_movements.tenant_id)
   );

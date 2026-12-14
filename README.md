@@ -15,7 +15,8 @@ Stack: Next.js 16 (App Router, Server Actions) + Supabase (Postgres com RLS, Aut
 
 ## Rodar localmente
 
-1. Crie um projeto no Supabase e aplique as migrations de `supabase/migrations/` em ordem (SQL Editor ou `supabase db push`).
+1. Aplique as migrations de `supabase/migrations/` em ordem (SQL Editor ou `supabase db push`). Tudo fica no schema `erp`.
+   Em Project Settings > Data API, inclua `erp` em Exposed schemas.
 2. Copie `.env.example` para `.env.local` e preencha URL e chave publishable.
 3. `npm install` e `npm run dev`.
 

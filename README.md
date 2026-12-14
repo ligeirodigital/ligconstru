@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LigConstru
 
-## Getting Started
+ERP na nuvem para lojas de material de construção: orçamento por medida (m², m, m³ → caixas, barras, sacos), estoque em vários locais, clientes e obras, e envio do orçamento pelo WhatsApp com link de aprovação.
 
-First, run the development server:
+Stack: Next.js 16 (App Router, Server Actions) + Supabase (Postgres com RLS, Auth). Hospedagem prevista: Vercel.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## O que já existe (Fase 1)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Cadastro e login, criação da empresa com loja e locais "Loja" e "Depósito"
+- Papéis: dono, gerente, vendedor, caixa, estoquista (aplicados no banco por RLS)
+- Produtos com unidade base e embalagens (fator de conversão, venda fracionada ou não), NCM/CEST, perda sugerida
+- Estoque como livro de movimentos: entrada, saída, ajuste e transferência entre locais; saldo mostrado também em embalagens
+- Clientes PF/PJ com várias obras (endereço de entrega)
+- Orçamentos numerados por empresa, com cálculo por medida da obra e perda, desconto, frete, impressão/PDF, envio no WhatsApp e link público para o cliente aprovar
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Rodar localmente
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Crie um projeto no Supabase e aplique as migrations de `supabase/migrations/` em ordem (SQL Editor ou `supabase db push`).
+2. Copie `.env.example` para `.env.local` e preencha URL e chave publishable.
+3. `npm install` e `npm run dev`.
 
-## Learn More
+## Testes
 
-To learn more about Next.js, take a look at the following resources:
+- Conversão de unidades: `node --test src/lib/units.test.ts`
+- Isolamento entre empresas (RLS), num Postgres local:
+  ```
+  psql -d teste -f supabase/tests/auth_stub.sql
+  for f in supabase/migrations/*.sql; do psql -d teste -f $f; done
+  psql -d teste -f supabase/tests/rls_test.sql
+  ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Próximas fases
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Pedido de venda com reserva de estoque, PDV, NF-e/NFC-e via API fiscal (Focus NFe), entregas e romaneio, financeiro e comissões. Plano completo no documento do projeto.

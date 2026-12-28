@@ -32,6 +32,10 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     options: { emailRedirectTo: `${origin}/auth/confirm?next=/onboarding` },
   });
   if (error) return { error: error.message };
+  // E-mail já cadastrado: o Supabase responde sem erro e sem identidades, e não manda e-mail nenhum.
+  if (!data.session && data.user && data.user.identities?.length === 0) {
+    return { error: "Esse e-mail já tem conta. Use Entrar com a sua senha, ou Esqueci minha senha para criar uma nova." };
+  }
   if (!data.session) return { info: "Enviamos um link de confirmação para o seu e-mail." };
   redirect("/onboarding");
 }

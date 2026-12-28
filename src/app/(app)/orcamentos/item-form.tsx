@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { area, formatMoney, formatQty, priceFor, quantityForMeasure, volume } from "@/lib/units";
 import { parseDecimal } from "@/lib/format";
 import { addItem, type State } from "./actions";
@@ -19,6 +20,7 @@ export function ItemForm({ quoteId, products }: { quoteId: string; products: Ite
   const [state, action, pending] = useActionState<State, FormData>(addItem, {});
   const [pid, setPid] = useState("");
   const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
   const p = products.find((x) => x.id === pid);
   const [unitId, setUnitId] = useState("");
   const unit = p?.units.find((u) => u.id === unitId) ?? p?.units.at(-1);
@@ -30,8 +32,9 @@ export function ItemForm({ quoteId, products }: { quoteId: string; products: Ite
   const [price, setPrice] = useState("");
 
   const filtered = useMemo(() => {
-    const s = search.toLowerCase();
-    return s ? products.filter((x) => x.label.toLowerCase().includes(s)).slice(0, 50) : products.slice(0, 50);
+    const terms = search.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+    const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return products.filter((x) => terms.every((t) => norm(x.label).includes(t))).slice(0, 30);
   }, [search, products]);
 
   const measure = useMemo(() => {
@@ -65,6 +68,8 @@ export function ItemForm({ quoteId, products }: { quoteId: string; products: Ite
     setLoss(np ? String(np.lossPct).replace(".", ",") : "");
     setPrice("");
     setMode(np && np.baseKind !== "contagem" ? "medida" : "qtd");
+    setOpen(false);
+    setSearch("");
   };
 
   return (
@@ -77,18 +82,34 @@ export function ItemForm({ quoteId, products }: { quoteId: string; products: Ite
       <input type="hidden" name="measure_note" value={measureNote} />
       <h2 className="font-semibold">Adicionar item</h2>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
-        <div className="md:col-span-2">
-          <label className="label">Buscar produto</label>
-          <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="nome ou código" />
+      <div className="relative">
+        <label className="label" htmlFor="busca-produto">Produto</label>
+        <div className="relative">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+          <input id="busca-produto" className="input pl-9" value={p && !open ? p.label : search} autoComplete="off"
+            placeholder="Digite o nome ou o código do produto"
+            onFocus={() => setOpen(true)}
+            onBlur={() => setOpen(false)}
+            onChange={(e) => { setSearch(e.target.value); setOpen(true); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && open && filtered[0]) { e.preventDefault(); pick(filtered[0].id); }
+              if (e.key === "Escape") setOpen(false);
+            }} />
         </div>
-        <div className="md:col-span-4">
-          <label className="label">Produto</label>
-          <select className="input" value={pid} onChange={(e) => pick(e.target.value)}>
-            <option value="">Escolha...</option>
-            {filtered.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-          </select>
-        </div>
+        {open && (
+          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-md border border-stone-200 bg-white shadow-lg">
+            {filtered.map((x) => (
+              <li key={x.id}>
+                <button type="button" className="flex w-full justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-brand-50"
+                  onMouseDown={(e) => e.preventDefault()} onClick={() => pick(x.id)}>
+                  <span>{x.label}</span>
+                  <span className="whitespace-nowrap text-stone-500">{formatMoney(x.price)}/{x.baseCode}</span>
+                </button>
+              </li>
+            ))}
+            {!filtered.length && <li className="px-3 py-2 text-sm text-stone-500">Nenhum produto encontrado.</li>}
+          </ul>
+        )}
       </div>
 
       {p && unit && (

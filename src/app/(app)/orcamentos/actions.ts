@@ -124,3 +124,48 @@ export async function updateTotals(_: State, form: FormData): Promise<State> {
   revalidatePath(`/orcamentos/${id}`);
   return { ok: "Salvo." };
 }
+
+export async function updateItem(_: State, form: FormData): Promise<State> {
+  await getContext();
+  const supabase = await createClient();
+  const id = str(form.get("item_id"));
+  const quoteId = str(form.get("quote_id"));
+  const qty = parseDecimal(form.get("qty"));
+  const price = parseDecimal(form.get("unit_price"));
+  const discount = parseDecimal(form.get("discount_pct")) || 0;
+  if (!id || !quoteId) return { error: "Item inválido." };
+  if (!(price >= 0)) return { error: "Preço inválido." };
+  if (discount < 0 || discount > 100) return { error: "Desconto entre 0 e 100%." };
+  const [{ data: quote }, { data: item }] = await Promise.all([
+    supabase.from("quotes").select("status").eq("id", quoteId).single(),
+    supabase.from("quote_items").select("product_id, unit_id, unit_code").eq("id", id).eq("quote_id", quoteId).single(),
+  ]);
+  if (!quote || !["rascunho", "enviado"].includes(quote.status)) return { error: "Este orçamento não pode mais ser alterado." };
+  if (!item) return { error: "Item não encontrado." };
+  const { data: pu } = await supabase.from("product_units").select("allow_fraction")
+    .eq("product_id", item.product_id).eq("unit_id", item.unit_id).maybeSingle();
+  if (!isValidQty(qty, pu?.allow_fraction ?? true)) return { error: `Quantidade inválida: ${item.unit_code} não aceita fração.` };
+  const { error } = await supabase.from("quote_items").update({ qty, unit_price: price, discount_pct: discount }).eq("id", id);
+  if (error) return { error: error.message };
+  revalidatePath(`/orcamentos/${quoteId}`);
+  return { ok: "Item atualizado." };
+}
+
+export async function duplicateQuote(form: FormData) {
+  const ctx = await getContext();
+  const supabase = await createClient();
+  const id = str(form.get("quote_id"));
+  if (!id) return;
+  const [{ data: q }, { data: items }] = await Promise.all([
+    supabase.from("quotes").select("store_id, customer_id, job_site_id, customer_name, customer_phone, discount_total, freight, notes").eq("id", id).single(),
+    supabase.from("quote_items").select("position, product_id, description, unit_id, unit_code, factor, qty, measure_note, unit_price, discount_pct").eq("quote_id", id).order("position"),
+  ]);
+  if (!q) return;
+  const { data: copy, error } = await supabase.from("quotes").insert({ ...q, tenant_id: ctx.tenantId }).select("id").single();
+  if (error || !copy) return;
+  if (items?.length) {
+    await supabase.from("quote_items").insert(items.map((i) => ({ ...i, tenant_id: ctx.tenantId, quote_id: copy.id })));
+  }
+  revalidatePath("/orcamentos");
+  redirect(`/orcamentos/${copy.id}`);
+}

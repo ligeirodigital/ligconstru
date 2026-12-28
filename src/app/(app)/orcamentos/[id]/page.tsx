@@ -11,7 +11,9 @@ import { STATUS_CLASS, STATUS_LABEL, whatsappLink } from "@/lib/quotes";
 import { ItemForm, type ItemProduct } from "../item-form";
 import { TotalsForm } from "../totals-form";
 import { PrintButton } from "../print-button";
-import { removeItem, setStatus } from "../actions";
+import { duplicateQuote, setStatus } from "../actions";
+import { ItemRow } from "../item-row";
+import { Copy, ExternalLink, MessageCircle } from "lucide-react";
 
 export const metadata: Metadata = { title: "Orçamento" };
 
@@ -20,7 +22,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
   const ctx = await getContext();
   const supabase = await createClient();
   const [{ data: q }, { data: items }, { data: tot }, { data: pdata }] = await Promise.all([
-    supabase.from("quotes").select("*, customers(name, phone, document), job_sites(name, address), stores(name, address)").eq("id", id).maybeSingle(),
+    supabase.from("quotes").select("*, customers(name, phone, document), job_sites(name, address), stores(name, address, phone)").eq("id", id).maybeSingle(),
     supabase.from("quote_items").select("*").eq("quote_id", id).order("position"),
     supabase.from("quote_totals").select("items_total, grand_total").eq("quote_id", id).maybeSingle(),
     supabase.from("products").select(PRODUCT_SELECT).eq("tenant_id", ctx.tenantId).eq("active", true).order("name"),
@@ -29,7 +31,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
 
   const customer = q.customers as { name: string; phone: string | null; document: string | null } | null;
   const job = q.job_sites as { name: string; address: string } | null;
-  const store = q.stores as { name: string; address: string | null };
+  const store = q.stores as { name: string; address: string | null; phone: string | null };
   const customerName = customer?.name ?? q.customer_name ?? "Cliente";
   const phone = customer?.phone ?? q.customer_phone;
   const today = new Date().toISOString().slice(0, 10);
@@ -65,9 +67,13 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
           <span className={`badge ${STATUS_CLASS[status]}`}>{STATUS_LABEL[status]}</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={whatsappLink(phone, waText)} target="_blank" rel="noopener noreferrer" className="btn-primary">Enviar no WhatsApp</a>
-          <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary">Link do cliente</a>
+          <a href={whatsappLink(phone, waText)} target="_blank" rel="noopener noreferrer" className="btn-primary"><MessageCircle size={16} /> Enviar no WhatsApp</a>
+          <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary"><ExternalLink size={16} /> Link do cliente</a>
           <PrintButton />
+          <form action={duplicateQuote}>
+            <input type="hidden" name="quote_id" value={q.id} />
+            <button className="btn-secondary"><Copy size={16} /> Duplicar</button>
+          </form>
           {(["enviado", "aprovado", "recusado", "rascunho"] as const).filter((s) => s !== status).map((s) => (
             <form key={s} action={setStatus}>
               <input type="hidden" name="quote_id" value={q.id} />
@@ -82,7 +88,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
         <div className="flex flex-wrap justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold">Orçamento #{q.number}</h1>
-            <p className="text-sm text-stone-600">{ctx.tenantName} · {store.name}{store.address ? ` · ${store.address}` : ""}</p>
+            <p className="text-sm text-stone-600">{ctx.tenantName} · {store.name}{store.address ? ` · ${store.address}` : ""}{store.phone ? ` · ${store.phone}` : ""}</p>
           </div>
           <div className="text-right text-sm">
             <p>Emitido em {formatDate(q.created_at)}</p>
@@ -98,23 +104,10 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
           <thead><tr><th>#</th><th>Produto</th><th className="text-right">Qtd.</th><th className="text-right">Preço un.</th><th className="text-right">Desc.</th><th className="text-right">Total</th><th className="no-print" /></tr></thead>
           <tbody>
             {(items ?? []).map((i, idx) => (
-              <tr key={i.id}>
-                <td>{idx + 1}</td>
-                <td>{i.description}{i.measure_note && <span className="block text-xs text-stone-500">Medida: {i.measure_note}</span>}</td>
-                <td className="text-right whitespace-nowrap">{formatQty(Number(i.qty))} {i.unit_code}</td>
-                <td className="text-right">{formatMoney(Number(i.unit_price))}</td>
-                <td className="text-right">{Number(i.discount_pct) ? `${formatQty(Number(i.discount_pct))}%` : ""}</td>
-                <td className="text-right font-medium">{formatMoney(Number(i.total))}</td>
-                <td className="no-print text-right">
-                  {editable && (
-                    <form action={removeItem}>
-                      <input type="hidden" name="item_id" value={i.id} />
-                      <input type="hidden" name="quote_id" value={q.id} />
-                      <button className="btn-danger px-2 py-1">Remover</button>
-                    </form>
-                  )}
-                </td>
-              </tr>
+              <ItemRow key={i.id} index={idx} quoteId={q.id} editable={editable} item={{
+                id: i.id, description: i.description, measure_note: i.measure_note, qty: Number(i.qty), unit_code: i.unit_code,
+                unit_price: Number(i.unit_price), discount_pct: Number(i.discount_pct), total: Number(i.total),
+              }} />
             ))}
             {!items?.length && <tr><td colSpan={7} className="py-6 text-center text-stone-500">Adicione itens abaixo.</td></tr>}
           </tbody>

@@ -70,3 +70,23 @@ do $$ begin
   exception when insufficient_privilege then raise notice 'ok: anon não chama create_tenant'; end;
 end $$;
 reset role;
+
+-- Equipe: dono adiciona por e-mail, vendedor não; último dono não sai
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+set role authenticated;
+select ligconstru.add_member(:'tenant_a', 'B@TESTE', 'gerente') = 'ok' as dono_adiciona_por_email;
+select ligconstru.add_member(:'tenant_a', 'ninguem@teste', 'vendedor') = 'nao_encontrado' as email_inexistente;
+select count(*) = 3 as lista_tres_membros from ligconstru.list_members(:'tenant_a');
+do $$ begin
+  begin delete from ligconstru.memberships where user_id = '11111111-1111-1111-1111-111111111111'; raise exception 'FALHOU: último dono removido';
+  exception when raise_exception then if sqlerrm like 'FALHOU%' then raise; end if; raise notice 'ok: último dono protegido'; end;
+end $$;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+do $$ begin
+  begin perform ligconstru.add_member(current_setting('my.ta')::uuid, 'b@teste', 'dono'); raise exception 'FALHOU: vendedor adicionou';
+  exception when raise_exception then if sqlerrm like 'FALHOU%' then raise; end if; raise notice 'ok: vendedor não adiciona usuário'; end;
+end $$;
+select count(*) = 0 as outra_empresa_nao_lista from ligconstru.list_members((select id from ligconstru.tenants where name = 'Loja B'));
+reset role;
+delete from ligconstru.tenants where name = 'Loja B';
+select count(*) = 0 as empresa_apagada_em_cascata from ligconstru.memberships m where not exists (select 1 from ligconstru.tenants t where t.id = m.tenant_id);

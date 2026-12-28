@@ -41,3 +41,23 @@ export async function signOut() {
   await supabase.auth.signOut();
   redirect("/login");
 }
+
+export async function requestReset(_: AuthState, form: FormData): Promise<AuthState> {
+  const email = String(form.get("email") ?? "").trim();
+  if (!email) return { error: "Informe seu e-mail." };
+  const supabase = await createClient();
+  const origin = (await headers()).get("origin") ?? "";
+  await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/confirm?next=/nova-senha` });
+  // Mesma resposta exista ou não a conta, para não revelar quem é cliente.
+  return { info: "Se esse e-mail tiver conta, enviamos um link para criar uma nova senha." };
+}
+
+export async function setNewPassword(_: AuthState, form: FormData): Promise<AuthState> {
+  const password = String(form.get("password") ?? "");
+  if (password.length < 8) return { error: "A senha precisa ter pelo menos 8 caracteres." };
+  if (password !== String(form.get("confirm") ?? "")) return { error: "As senhas não conferem." };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: "Não foi possível trocar a senha. Peça um novo link." };
+  redirect("/painel");
+}

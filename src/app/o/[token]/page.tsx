@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney, formatQty } from "@/lib/units";
 import { formatDate } from "@/lib/format";
-import { STATUS_LABEL } from "@/lib/quotes";
+import { STATUS_LABEL, whatsappLink } from "@/lib/quotes";
 import { approve } from "./actions";
 
 export const metadata: Metadata = { title: "Orçamento", robots: { index: false } };
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Orçamento", robots: { index: false 
 interface PublicQuote {
   number: number; status: string; created_at: string; valid_until: string; customer_name: string | null;
   job_site: string | null; job_address: string | null; notes: string | null; discount_total: number; freight: number;
-  company: string; store: string; store_address: string | null;
+  company: string; store: string; store_address: string | null; store_phone: string | null;
   items: { description: string; unit_code: string; qty: number; unit_price: number; discount_pct: number; total: number; measure_note: string | null }[];
 }
 
@@ -32,6 +32,10 @@ export default async function PublicQuotePage({ params, searchParams }: PageProp
       <header>
         <p className="text-lg font-bold">{q.company}</p>
         <p className="text-sm text-stone-600">{q.store}{q.store_address ? ` · ${q.store_address}` : ""}</p>
+        {q.store_phone && (
+          <a href={whatsappLink(q.store_phone, `Olá! Sobre o orçamento #${q.number}:`)} target="_blank" rel="noopener noreferrer"
+            className="mt-1 inline-block text-sm font-medium text-green-700 underline">Falar com a loja no WhatsApp ({q.store_phone})</a>
+        )}
       </header>
       <section className="card space-y-3">
         <div className="flex justify-between gap-2">

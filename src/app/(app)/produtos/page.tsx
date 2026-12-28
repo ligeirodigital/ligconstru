@@ -21,7 +21,12 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
   return (
     <>
       <PageHeader title="Produtos" subtitle={`${products.length} produto(s)`}>
-        {can(ctx.role, "produtos") && <Link href="/produtos/novo" className="btn-primary">Novo produto</Link>}
+        {can(ctx.role, "produtos") && (
+          <>
+            <Link href="/produtos/importar" className="btn-secondary">Importar planilha</Link>
+            <Link href="/produtos/novo" className="btn-primary">Novo produto</Link>
+          </>
+        )}
       </PageHeader>
       <form className="mb-4 flex max-w-md gap-2">
         <input className="input" name="q" defaultValue={q} placeholder="Buscar por nome, código ou EAN" />
@@ -47,7 +52,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
               );
             })}
             {!products.length && (
-              <tr><td colSpan={5} className="py-10 text-center text-stone-500">Nenhum produto. Cadastre o primeiro.</td></tr>
+              <tr><td colSpan={5} className="py-10 text-center text-stone-500">Nenhum produto ainda. Cadastre o primeiro ou <Link href="/produtos/importar" className="text-brand-700 underline">importe uma planilha</Link>.</td></tr>
             )}
           </tbody>
         </table>

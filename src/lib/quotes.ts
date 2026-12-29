@@ -28,3 +28,12 @@ export function whatsappLink(phone: string | null | undefined, text: string): st
   const n = whatsappNumber(phone);
   return `https://wa.me/${n ?? ""}?text=${encodeURIComponent(text)}`;
 }
+
+/** Colunas de `quotes` que `quoteGrandTotal` precisa. */
+export const QUOTE_TOTAL_SELECT = "discount_total, freight, quote_items(total)";
+
+/** Mesma conta da view quote_totals, sem precisar buscar os totais de todos os orçamentos da empresa. */
+export function quoteGrandTotal(q: { discount_total: unknown; freight: unknown; quote_items: { total: unknown }[] | null }): number {
+  const items = (q.quote_items ?? []).reduce((s, i) => s + Number(i.total), 0);
+  return items - Number(q.discount_total) + Number(q.freight);
+}

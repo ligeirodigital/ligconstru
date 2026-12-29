@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { getContext } from "@/lib/context";
 import { createClient } from "@/lib/supabase/server";
 import { PRODUCT_SELECT, normalizeProduct } from "@/lib/queries";
@@ -17,15 +18,30 @@ import { Copy, ExternalLink, MessageCircle } from "lucide-react";
 
 export const metadata: Metadata = { title: "Orçamento" };
 
+/** Carrega o catálogo à parte para o orçamento aparecer antes. */
+async function AddItem({ quoteId, tenantId }: { quoteId: string; tenantId: string }) {
+  const supabase = await createClient();
+  const { data: pdata } = await supabase.from("products").select(PRODUCT_SELECT).eq("tenant_id", tenantId).eq("active", true).order("name");
+  const products: ItemProduct[] = (pdata ?? []).map(normalizeProduct).filter((p) => p !== null).map((p) => ({
+    id: p.id,
+    label: `${p.sku} · ${p.name}`,
+    baseCode: p.base_unit?.code ?? "",
+    baseKind: p.base_unit?.kind ?? "contagem",
+    price: p.sale_price,
+    lossPct: p.loss_pct,
+    units: (p.product_units ?? []).filter((u) => u.sellable).map((u) => ({ id: u.unit_id, code: u.units.code, factor: u.factor, allowFraction: u.allow_fraction })),
+  }));
+  return <ItemForm quoteId={quoteId} products={products} />;
+}
+
 export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[id]">) {
   const { id } = await params;
   const ctx = await getContext();
   const supabase = await createClient();
-  const [{ data: q }, { data: items }, { data: tot }, { data: pdata }] = await Promise.all([
+  const [{ data: q }, { data: items }, { data: tot }] = await Promise.all([
     supabase.from("quotes").select("*, customers(name, phone, document), job_sites(name, address), stores(name, address, phone)").eq("id", id).maybeSingle(),
     supabase.from("quote_items").select("*").eq("quote_id", id).order("position"),
     supabase.from("quote_totals").select("items_total, grand_total").eq("quote_id", id).maybeSingle(),
-    supabase.from("products").select(PRODUCT_SELECT).eq("tenant_id", ctx.tenantId).eq("active", true).order("name"),
   ]);
   if (!q) notFound();
 
@@ -48,16 +64,6 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
     `Total: ${formatMoney(grand)} (válido até ${formatDate(q.valid_until)})`,
     `Ver e aprovar: ${publicUrl}`,
   ].join("\n");
-
-  const products: ItemProduct[] = (pdata ?? []).map(normalizeProduct).filter((p) => p !== null).map((p) => ({
-    id: p.id,
-    label: `${p.sku} · ${p.name}`,
-    baseCode: p.base_unit?.code ?? "",
-    baseKind: p.base_unit?.kind ?? "contagem",
-    price: p.sale_price,
-    lossPct: p.loss_pct,
-    units: (p.product_units ?? []).filter((u) => u.sellable).map((u) => ({ id: u.unit_id, code: u.units.code, factor: u.factor, allowFraction: u.allow_fraction })),
-  }));
 
   return (
     <div className="space-y-6">
@@ -123,7 +129,9 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
 
       {editable && (
         <div className="no-print space-y-4">
-          <ItemForm quoteId={q.id} products={products} />
+          <Suspense fallback={<div className="h-40 animate-pulse rounded-lg bg-stone-200" aria-busy="true" />}>
+            <AddItem quoteId={q.id} tenantId={ctx.tenantId} />
+          </Suspense>
           <TotalsForm quoteId={q.id} discount={Number(q.discount_total)} freight={Number(q.freight)} notes={q.notes} disabled={!editable} />
         </div>
       )}

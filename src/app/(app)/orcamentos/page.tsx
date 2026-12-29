@@ -4,7 +4,7 @@ import { getContext } from "@/lib/context";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/units";
 import { formatDate } from "@/lib/format";
-import { STATUS_CLASS, STATUS_LABEL } from "@/lib/quotes";
+import { QUOTE_TOTAL_SELECT, STATUS_CLASS, STATUS_LABEL, quoteGrandTotal } from "@/lib/quotes";
 import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Orçamentos" };
@@ -14,15 +14,11 @@ export default async function OrcamentosPage({ searchParams }: PageProps<"/orcam
   const status = (await searchParams).status;
   const supabase = await createClient();
   let q = supabase.from("quotes")
-    .select("id, number, created_at, valid_until, status, customer_name, customers(name), job_sites(name)")
+    .select(`id, number, created_at, valid_until, status, customer_name, customers(name), job_sites(name), ${QUOTE_TOTAL_SELECT}`)
     .eq("tenant_id", ctx.tenantId).order("created_at", { ascending: false }).limit(100);
   if (typeof status === "string" && STATUS_LABEL[status]) q = q.eq("status", status);
-  const [{ data, error }, { data: totals }] = await Promise.all([
-    q,
-    supabase.from("quote_totals").select("quote_id, grand_total").eq("tenant_id", ctx.tenantId),
-  ]);
+  const { data, error } = await q;
   if (error) throw error;
-  const totalOf = new Map((totals ?? []).map((t) => [t.quote_id, Number(t.grand_total)]));
   const today = new Date().toISOString().slice(0, 10);
 
   return (
@@ -52,7 +48,7 @@ export default async function OrcamentosPage({ searchParams }: PageProps<"/orcam
                   <td className="text-stone-600">{(o.job_sites as unknown as { name: string } | null)?.name}</td>
                   <td>{formatDate(o.valid_until)}</td>
                   <td><span className={`badge ${STATUS_CLASS[st]}`}>{STATUS_LABEL[st]}</span></td>
-                  <td className="text-right">{formatMoney(totalOf.get(o.id) ?? 0)}</td>
+                  <td className="text-right">{formatMoney(quoteGrandTotal(o))}</td>
                 </tr>
               );
             })}

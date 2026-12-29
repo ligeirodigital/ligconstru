@@ -16,21 +16,23 @@ export interface AppContext {
 /** Usuário logado + empresa ativa. Redireciona para login ou cadastro da empresa. */
 export const getContext = cache(async (): Promise<AppContext> => {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) redirect("/login");
+  // getClaims valida a assinatura do token aqui mesmo; getUser faria uma ida extra ao Supabase em toda tela.
+  const { data: auth } = await supabase.auth.getClaims();
+  if (!auth?.claims) redirect("/login");
+  const { sub: userId, email } = auth.claims;
 
   const { data: memberships, error } = await supabase
     .from("memberships")
     .select("tenant_id, role, tenants(name)")
-    .eq("user_id", auth.user.id)
+    .eq("user_id", userId)
     .order("created_at");
   if (error) throw error;
   const m = memberships?.[0] as unknown as { tenant_id: string; role: Role; tenants: { name: string } } | undefined;
   if (!m) redirect("/onboarding");
 
   return {
-    userId: auth.user.id,
-    email: auth.user.email ?? null,
+    userId,
+    email: email ?? null,
     tenantId: m.tenant_id,
     tenantName: m.tenants.name,
     role: m.role,

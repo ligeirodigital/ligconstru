@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getContext } from "@/lib/context";
 import { createClient } from "@/lib/supabase/server";
 import { stockByProduct } from "@/lib/queries";
+import { QUOTE_TOTAL_SELECT, quoteGrandTotal } from "@/lib/quotes";
 import { formatMoney } from "@/lib/units";
 
 export const metadata: Metadata = { title: "Painel" };
@@ -11,16 +12,14 @@ export default async function PainelPage() {
   const ctx = await getContext();
   const supabase = await createClient();
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-  const [{ data: quotes }, { data: totals }, { data: products }, stock] = await Promise.all([
-    supabase.from("quotes").select("id, status, created_at").eq("tenant_id", ctx.tenantId).gte("created_at", monthStart),
-    supabase.from("quote_totals").select("quote_id, grand_total").eq("tenant_id", ctx.tenantId),
+  const [{ data: quotes }, { data: products }, stock] = await Promise.all([
+    supabase.from("quotes").select(`id, status, ${QUOTE_TOTAL_SELECT}`).eq("tenant_id", ctx.tenantId).gte("created_at", monthStart),
     supabase.from("products").select("id, name, min_stock").eq("tenant_id", ctx.tenantId).eq("active", true).gt("min_stock", 0),
     stockByProduct(ctx.tenantId),
   ]);
-  const total = new Map((totals ?? []).map((t) => [t.quote_id, Number(t.grand_total)]));
   const open = (quotes ?? []).filter((q) => ["rascunho", "enviado"].includes(q.status));
   const approved = (quotes ?? []).filter((q) => ["aprovado", "convertido"].includes(q.status));
-  const sum = (arr: { id: string }[]) => arr.reduce((s, q) => s + (total.get(q.id) ?? 0), 0);
+  const sum = (arr: typeof open) => arr.reduce((s, q) => s + quoteGrandTotal(q), 0);
   const low = (products ?? []).filter((p) => (stock.get(p.id) ?? 0) < Number(p.min_stock));
   const conv = quotes?.length ? Math.round((approved.length / quotes.length) * 100) : 0;
 

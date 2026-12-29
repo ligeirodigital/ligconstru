@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { getContext } from "@/lib/context";
+import { can, getContext } from "@/lib/context";
 import { createClient } from "@/lib/supabase/server";
 import { PRODUCT_SELECT, normalizeProduct } from "@/lib/queries";
 import { formatMoney, formatQty } from "@/lib/units";
@@ -13,7 +13,7 @@ import { TotalsForm } from "../totals-form";
 import { PrintButton } from "../print-button";
 import { duplicateQuote, setStatus } from "../actions";
 import { ItemRow } from "../item-row";
-import { Copy, ExternalLink, MessageCircle } from "lucide-react";
+import { Copy, ExternalLink, MessageCircle, ShoppingCart } from "lucide-react";
 
 export const metadata: Metadata = { title: "Orçamento" };
 
@@ -67,14 +67,17 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
           <span className={`badge ${STATUS_CLASS[status]}`}>{STATUS_LABEL[status]}</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={whatsappLink(phone, waText)} target="_blank" rel="noopener noreferrer" className="btn-primary"><MessageCircle size={16} /> Enviar no WhatsApp</a>
+          {can(ctx.role, "vendas") && ["rascunho", "enviado", "aprovado"].includes(status) && !!items?.length && (
+            <Link href={`/pdv?orcamento=${q.id}`} className="btn-primary"><ShoppingCart size={16} /> Vender no PDV</Link>
+          )}
+          <a href={whatsappLink(phone, waText)} target="_blank" rel="noopener noreferrer" className="btn-secondary"><MessageCircle size={16} /> Enviar no WhatsApp</a>
           <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary"><ExternalLink size={16} /> Link do cliente</a>
           <PrintButton />
           <form action={duplicateQuote}>
             <input type="hidden" name="quote_id" value={q.id} />
             <button className="btn-secondary"><Copy size={16} /> Duplicar</button>
           </form>
-          {(["enviado", "aprovado", "recusado", "rascunho"] as const).filter((s) => s !== status).map((s) => (
+          {status !== "convertido" && (["enviado", "aprovado", "recusado", "rascunho"] as const).filter((s) => s !== status).map((s) => (
             <form key={s} action={setStatus}>
               <input type="hidden" name="quote_id" value={q.id} />
               <input type="hidden" name="status" value={s} />

@@ -13,6 +13,14 @@ Stack: Next.js 16 (App Router, Server Actions) + Supabase (Postgres com RLS, Aut
 - Clientes PF/PJ com várias obras (endereço de entrega)
 - Orçamentos numerados por empresa, com cálculo por medida da obra e perda, desconto, frete, impressão/PDF, envio no WhatsApp e link público para o cliente aprovar
 
+## PDV e caixa (Fase 2)
+
+- Caixa por operador: abertura com fundo de troco, sangria, suprimento e fechamento com conferência
+- PDV com busca por nome, código ou leitor de código de barras, embalagens, desconto, pagamento dividido (dinheiro, Pix, débito, crédito parcelado) e troco
+- QR Code Pix estático com o valor, pela chave cadastrada em Configurações (sem confirmação automática); cartão registrado à mão, sem TEF
+- Venda a partir do orçamento com os preços combinados, cupom de 80 mm sem valor fiscal e cancelamento por dono ou gerente
+- Toda gravação passa por funções do banco (`finalize_sale`, `close_cash`...), que conferem preço, pagamento e estoque numa transação
+
 ## Rodar localmente
 
 1. Aplique as migrations de `supabase/migrations/` em ordem (SQL Editor ou `supabase db push`). Tudo fica no schema `ligconstru`.
@@ -22,14 +30,15 @@ Stack: Next.js 16 (App Router, Server Actions) + Supabase (Postgres com RLS, Aut
 
 ## Testes
 
-- Conversão de unidades: `node --test src/lib/units.test.ts`
+- Cálculos (unidades, importação, PDV e Pix): `npm test`
 - Isolamento entre empresas (RLS), num Postgres local:
   ```
   psql -d teste -f supabase/tests/auth_stub.sql
   for f in supabase/migrations/*.sql; do psql -d teste -f $f; done
   psql -d teste -f supabase/tests/rls_test.sql
   ```
+- PDV e caixa: num banco novo com as mesmas migrations, `psql -d teste -f supabase/tests/pdv_test.sql`
 
 ## Próximas fases
 
-Pedido de venda com reserva de estoque, PDV, NF-e/NFC-e via API fiscal (Focus NFe), entregas e romaneio, financeiro e comissões. Plano completo no documento do projeto.
+Pedido de venda com reserva de estoque, NF-e/NFC-e via API fiscal (Focus NFe), entregas e romaneio, financeiro e comissões. Plano completo no documento do projeto.

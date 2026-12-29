@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { FileText, HardHat, LayoutDashboard, Menu, Package, Settings, Warehouse, X } from "lucide-react";
+import { FileText, HardHat, LayoutDashboard, Menu, Package, Receipt, Settings, ShoppingCart, Wallet, Warehouse, X } from "lucide-react";
 
 export const NAV = [
   { href: "/painel", label: "Painel", icon: LayoutDashboard },
+  { href: "/pdv", label: "PDV", icon: ShoppingCart },
+  { href: "/vendas", label: "Vendas", icon: Receipt },
+  { href: "/caixa", label: "Caixa", icon: Wallet },
   { href: "/orcamentos", label: "Orçamentos", icon: FileText },
   { href: "/clientes", label: "Clientes e obras", icon: HardHat },
   { href: "/produtos", label: "Produtos", icon: Package },

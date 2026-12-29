@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getContext, can } from "@/lib/context";
 import { createClient } from "@/lib/supabase/server";
 import { str } from "@/lib/format";
+import { normalizePixKey } from "@/lib/pix";
 
 export type State = { error?: string; ok?: string };
 
@@ -37,6 +38,25 @@ export async function saveStore(_: State, form: FormData): Promise<State> {
   if (error) return { error: error.message };
   revalidatePath("/configuracoes");
   return { ok: "Loja salva." };
+}
+
+export async function savePix(_: State, form: FormData): Promise<State> {
+  const ctx = await getContext();
+  if (!can(ctx.role, "admin")) return { error: "Sem permissão." };
+  const id = str(form.get("id"));
+  const raw = str(form.get("pix_key"));
+  const key = raw ? normalizePixKey(raw) : null;
+  const city = str(form.get("pix_city"));
+  if (raw && !key) return { error: "Chave inválida. Use CPF, CNPJ, e-mail, celular com DDD ou chave aleatória." };
+  if (key && !city) return { error: "Informe a cidade, ela faz parte do código Pix." };
+  if (!id) return { error: "Loja inválida." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("stores").update({ pix_key: key, pix_name: str(form.get("pix_name")), pix_city: city })
+    .eq("id", id).eq("tenant_id", ctx.tenantId);
+  if (error) return { error: error.message };
+  revalidatePath("/configuracoes");
+  revalidatePath("/pdv");
+  return { ok: key ? `Pix salvo com a chave ${key}.` : "Pix removido." };
 }
 
 export async function addLocation(_: State, form: FormData): Promise<State> {

@@ -3,16 +3,16 @@ import { getContext, can } from "@/lib/context";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/page-header";
 import { formatDate } from "@/lib/format";
-import { CompanyForm, LocationForm, MemberForm, StoreForm } from "./forms";
+import { CompanyForm, LocationForm, MemberForm, PixForm, StoreForm } from "./forms";
 import { toggleLocation, updateMember } from "./actions";
 
 export const metadata: Metadata = { title: "Configurações" };
 
 const ROLE_HELP: Record<string, string> = {
   dono: "tudo, inclusive equipe e dados da empresa",
-  gerente: "tudo, menos equipe e dados da empresa",
-  vendedor: "clientes e orçamentos",
-  caixa: "clientes e orçamentos",
+  gerente: "tudo, inclusive cancelar vendas; menos equipe e dados da empresa",
+  vendedor: "clientes, orçamentos, PDV e o próprio caixa",
+  caixa: "clientes, orçamentos, PDV e o próprio caixa",
   estoquista: "produtos e estoque",
 };
 
@@ -21,7 +21,7 @@ export default async function ConfiguracoesPage() {
   const supabase = await createClient();
   const [{ data: tenant }, { data: stores }, { data: locations }, { data: members }] = await Promise.all([
     supabase.from("tenants").select("name, cnpj").eq("id", ctx.tenantId).single(),
-    supabase.from("stores").select("id, name, address, phone, cnpj").eq("tenant_id", ctx.tenantId).order("created_at"),
+    supabase.from("stores").select("id, name, address, phone, cnpj, pix_key, pix_name, pix_city").eq("tenant_id", ctx.tenantId).order("created_at"),
     supabase.from("stock_locations").select("id, name, active, store_id").eq("tenant_id", ctx.tenantId).order("name"),
     supabase.rpc("list_members", { p_tenant: ctx.tenantId }),
   ]);
@@ -42,6 +42,16 @@ export default async function ConfiguracoesPage() {
         <section className="card space-y-3">
           <h2 className="font-semibold">Loja</h2>
           <StoreForm store={store} disabled={!admin} />
+        </section>
+      )}
+
+      {store && (
+        <section className="card space-y-3">
+          <div>
+            <h2 className="font-semibold">Pix no PDV</h2>
+            <p className="text-sm text-stone-600">Com a chave cadastrada, o PDV mostra o QR Code com o valor da venda. O dinheiro cai direto na sua conta e quem está no caixa confere o recebimento no app do banco.</p>
+          </div>
+          <PixForm store={store} disabled={!admin} />
         </section>
       )}
 

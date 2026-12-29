@@ -53,3 +53,14 @@ body {
     @apply bg-white;
   }
 }
+
+/* Cupom de venda em bobina de 80 mm; as outras páginas seguem no papel padrão. */
+@page cupom {
+  size: 80mm 297mm;
+  margin: 3mm;
+}
+@media print {
+  .receipt {
+    page: cupom;
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { addLocation, addMember, saveCompany, saveStore, type State } from "./actions";
+import { addLocation, addMember, saveCompany, savePix, saveStore, type State } from "./actions";
 
 function Msg({ s }: { s: State }) {
   if (s.error) return <p className="text-sm text-red-700">{s.error}</p>;
@@ -33,6 +33,21 @@ export function StoreForm({ store, disabled }: { store: { id: string; name: stri
         <div><label className="label">CNPJ da loja</label><input className="input" name="cnpj" inputMode="numeric" defaultValue={store.cnpj ?? ""} /></div>
         <div className="md:col-span-4"><label className="label">Endereço</label><input className="input" name="address" defaultValue={store.address ?? ""} placeholder="Aparece no orçamento impresso e no link do cliente" /></div>
         <div className="flex items-center gap-3 md:col-span-4"><button className="btn-primary" disabled={pending}>Salvar loja</button><Msg s={s} /></div>
+      </fieldset>
+    </form>
+  );
+}
+
+export function PixForm({ store, disabled }: { store: { id: string; pix_key: string | null; pix_name: string | null; pix_city: string | null }; disabled: boolean }) {
+  const [s, action, pending] = useActionState<State, FormData>(savePix, {});
+  return (
+    <form action={action} className="grid gap-3 md:grid-cols-3">
+      <fieldset disabled={disabled} className="contents">
+        <input type="hidden" name="id" value={store.id} />
+        <div><label className="label" htmlFor="pix_key">Chave Pix</label><input className="input" id="pix_key" name="pix_key" defaultValue={store.pix_key ?? ""} placeholder="CNPJ, e-mail, celular ou aleatória" /></div>
+        <div><label className="label" htmlFor="pix_name">Nome do recebedor</label><input className="input" id="pix_name" name="pix_name" maxLength={25} defaultValue={store.pix_name ?? ""} placeholder="Se vazio, usa o nome da empresa" /></div>
+        <div><label className="label" htmlFor="pix_city">Cidade</label><input className="input" id="pix_city" name="pix_city" maxLength={15} defaultValue={store.pix_city ?? ""} /></div>
+        <div className="flex items-center gap-3 md:col-span-3"><button className="btn-primary" disabled={pending}>Salvar Pix</button><Msg s={s} /></div>
       </fieldset>
     </form>
   );

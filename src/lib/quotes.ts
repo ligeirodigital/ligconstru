@@ -3,7 +3,7 @@ export const STATUS_LABEL: Record<string, string> = {
   enviado: "Enviado",
   aprovado: "Aprovado",
   recusado: "Recusado",
-  convertido: "Virou pedido",
+  convertido: "Vendido",
   expirado: "Expirado",
 };
 
